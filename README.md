@@ -1,13 +1,13 @@
-# OpenCore EFI for HP ProDesk 400 G6 (iGPU)
+# OpenCore EFI for HP ProDesk 400 G6 (Radeon Pro WX 3200)
 
-OpenCore EFI targeting macOS Tahoe on an HP ProDesk 400 G6 using the integrated Intel UHD Graphics 630.
+The exact OpenCore EFI from an HP ProDesk 400 G6 running macOS with an AMD Radeon Pro WX 3200 as the display GPU. The Intel UHD 630 stays enabled alongside it.
 
-> **Using an AMD Radeon Pro WX 3200?** See the [`wx3200`](../../tree/wx3200) branch. It's the exact EFI from a machine running the WX 3200 as the display GPU, with GPU spoofing, Radeon audio and the MacPro7,1 SMBIOS.
+> **No dedicated GPU?** Use the [`main`](../../tree/main) branch. It's the same EFI set up for the integrated UHD 630 only.
 
 ## Status
 
-- An earlier version of this EFI, kept on the [`tahoe-debug`](../../tree/tahoe-debug) branch, was used with macOS Tahoe.
-- The current version, synced from a running machine and updated to OpenCore 1.0.7, has only been run on macOS Sequoia 15.7.5. It hasn't been tested on Tahoe yet.
+- This EFI is in daily use on macOS Sequoia 15.7.5.
+- It hasn't been tested on macOS Tahoe yet. An earlier iGPU-only version, kept on the [`tahoe-debug`](../../tree/tahoe-debug) branch, was used with Tahoe.
 
 ## Hardware
 
@@ -15,7 +15,7 @@ OpenCore EFI targeting macOS Tahoe on an HP ProDesk 400 G6 using the integrated 
 | --- | --- |
 | Machine | HP ProDesk 400 G6 |
 | CPU | Intel Core i5-9600 (Coffee Lake) |
-| GPU | Intel UHD Graphics 630 |
+| GPU | AMD Radeon Pro WX 3200 (4 GB, Polaris) + Intel UHD Graphics 630 |
 | Audio | Realtek onboard (AppleALC, `alcid=20`) |
 | Ethernet | Realtek RTL8111 |
 | Storage | NVMe SSD |
@@ -23,7 +23,7 @@ OpenCore EFI targeting macOS Tahoe on an HP ProDesk 400 G6 using the integrated 
 ## Software
 
 - **OpenCore:** 1.0.7
-- **SMBIOS:** `iMac20,1`
+- **SMBIOS:** `MacPro7,1`
 - **iGPU:** `AAPL,ig-platform-id` = `0x3E9B0007`
 
 ### Kexts
@@ -36,21 +36,36 @@ OpenCore EFI targeting macOS Tahoe on an HP ProDesk 400 G6 using the integrated 
 | VirtualSMC (+ SMCProcessor, SMCSuperIO) | 1.3.7 |
 | RealtekRTL8111 | 2.5.0 |
 | NVMeFix | 1.1.3 |
+| RestrictEvents | 1.1.6 |
 | USBToolBox + UTBMap | 1.2.0 / 1.1 |
 
 ### ACPI
 
-`SSDT-EC`, `SSDT-PLUG`, `SSDT-PMC`, `SSDT-RTCAWAC`
+`SSDT-EC`, `SSDT-PLUG`, `SSDT-PMC`, `SSDT-RTCAWAC`, `SSDT-GPU-SPOOF`
 
 ### Drivers
 
 `OpenRuntime`, `HfsPlus`, `OpenCanopy` (GoldenGate picker theme), `AudioDxe` (boot chime)
 
+## WX 3200 specifics
+
+These are the only differences from `main`:
+
+- **`SSDT-GPU-SPOOF.aml`:** spoofs the WX 3200's device ID at `PCI0.PEG0.PEGP` so macOS loads a supported Polaris driver for it.
+- **DeviceProperties** for `PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x0)`:
+  - `no-gfx-spoof`: stops WhateverGreen from applying its own spoof on top of the SSDT.
+  - `shikigva = 128`: lets the AMD GPU handle hardware DRM decoding.
+- **`-radcodec` boot-arg:** makes the Radeon's HDMI/DP audio show up in macOS.
+- **`MacPro7,1` SMBIOS:** suits a dGPU-only display setup.
+- **RestrictEvents:** hides the MacPro7,1 memory and PCIe warnings.
+
+If the GPU isn't in the first PCIe x16 slot, check its path with `gfxutil` or Hackintool and update both the DeviceProperties key and the SSDT path.
+
 ## Before you boot
 
-The serial number, MLB, system UUID and ROM in `PlatformInfo > Generic` are left blank. Generate your own for `iMac20,1`:
+The serial number, MLB, system UUID and ROM in `PlatformInfo > Generic` are left blank. Generate your own for `MacPro7,1`:
 
-1. Run [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) and generate a serial for `iMac20,1`.
+1. Run [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) and generate a serial for `MacPro7,1`.
 2. Fill in `SystemSerialNumber`, `MLB` and `SystemUUID` in `EFI/OC/config.plist`.
 3. Set `ROM` to your Ethernet MAC address, without colons.
 4. Check the serial on [Apple's coverage page](https://checkcoverage.apple.com). It should come back as **not valid**.
@@ -59,5 +74,6 @@ The USB map (`UTBMap.kext`) was made for this board. Remap with [USBToolBox](htt
 
 ## Notes
 
+- Connect your displays to the WX 3200, not the motherboard outputs.
 - Verbose boot is off. Add `-v` to `boot-args` when troubleshooting.
 - `SecureBootModel` is `Default`. Set it to `Disabled` if you hit boot problems after an update.
